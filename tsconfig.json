@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true
+  },
+  "include": [
+    ".nitro/types/**/*",
+    "routes/**/*",
+    "middleware/**/*",
+    "plugins/**/*",
+    "utils/**/*",
+    "test/**/*",
+    "vite.config.ts",
+    "nitro.config.ts"
+  ],
+  "exclude": ["node_modules", ".output", "dist", ".worktrees"]
+}

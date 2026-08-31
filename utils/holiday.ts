@@ -1,13 +1,31 @@
-import { crawler } from '@/libraries/scraper.ts'
+import { createStorage, type Storage } from 'unstorage'
+import memoryDriver from 'unstorage/drivers/memory'
+import { crawler } from './scraper'
 
 type Holiday = { name: string; date: string }
 
+let _storage: Storage | null = null
+
+function getStorage(): Storage {
+  if (_storage) return _storage
+
+  // Production: plugin mounted CF KV storage on globalThis via useStorage().mount()
+  const kvStorage = (globalThis as any).__holidayStorage
+  if (kvStorage) {
+    _storage = kvStorage
+    return _storage
+  }
+
+  // Dev / tests — memory fallback
+  _storage = createStorage({ driver: memoryDriver() })
+  return _storage
+}
+
 export const getHoliday = async (
-  kv: Deno.Kv,
   year: string,
   month?: string
 ): Promise<(Holiday & { is_national_holiday: boolean })[]> => {
-  const holidays = await getHolidayYearly(kv, year)
+  const holidays = await getHolidayYearly(year)
 
   const result = holidays.map((h) => ({
     ...h,
@@ -23,7 +41,6 @@ export const getHoliday = async (
 }
 
 export const getHolidayDate = async (
-  kv: Deno.Kv,
   date: Date
 ) => {
   const current = new Date(
@@ -35,7 +52,7 @@ export const getHolidayDate = async (
   const day = current.getDate().toString().padStart(2, '0')
   const formattedDate = `${year}-${month}-${day}`
 
-  const holidays = await getHolidayYearly(kv, year)
+  const holidays = await getHolidayYearly(year)
   const dayHolidays = holidays.filter(item => item.date === formattedDate)
   const holidayList = dayHolidays.map(item => item.name)
 
@@ -50,31 +67,36 @@ export const getHolidayDate = async (
 }
 
 export const getHolidayYearly = async (
-  kv: Deno.Kv,
   year: string
 ): Promise<Holiday[]> => {
-  const cached = await kv.get<Holiday[]>([year])
+  const storage = getStorage()
+  const cached = await storage.getItem<Holiday[]>(year)
 
-  if (cached.value) return cached.value
+  if (cached) return cached
 
   const data = await getData(year)
 
-  if (data.length === 0) return data
+  // Cache empty results with short TTL to prevent hammering upstream
+  if (data.length === 0) {
+    await storage.setItem(year, data, { ttl: 3600 }) // 1 hour
+    return data
+  }
 
   const currentYear = new Date().getFullYear()
-  const expireIn = Number(year) >= currentYear
-    ? 1000 * 60 * 60 * 24 * 30
+  const ttlSec = Number(year) >= currentYear
+    ? 60 * 60 * 24 * 30  // 30 days in seconds (KV-compatible)
     : undefined
 
-  await kv.set([year], data, { expireIn })
+  await storage.setItem(year, data, { ttl: ttlSec })
 
   return data
 }
 
-const getData = (year: string): Promise<Holiday[]> | never[] => {
+const getData = async (year: string): Promise<Holiday[]> => {
   try {
-    return crawler(year)
-  } catch {
+    return await crawler(year)
+  } catch (error) {
+    console.error('[getData] Scraper failed:', error)
     return []
   }
 }

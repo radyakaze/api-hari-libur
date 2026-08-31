@@ -1,0 +1,6 @@
+# pnpm v11 — build allowlist via package.json `pnpm.onlyBuiltDependencies`
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
